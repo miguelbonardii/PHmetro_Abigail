@@ -521,12 +521,15 @@ void desenharTela() {
       lcd.print(F(" "));
     }
     lcd.setCursor(0, 1);
-    // pH pela calibração atual: só fica certo depois dos pontos gravados.
-    lcd.print(F("pH "));
+    // Linha de baixo, exemplo "4.07pH 3939mV 1": pH, tensão e pontos gravados.
+    // O pH usa a calibração atual: só fica certo depois dos pontos gravados.
+    // O mV não depende da calibração: é o sinal "cru" da sonda.
     lcd.print(ph, 2);
-    lcd.print(F(" pts:"));
-    lcd.print(pontosGravados());
-    lcd.print(F("   "));
+    lcd.print(F("pH "));
+    lcd.print(tensaoPH * 1000, 0);  // volts x 1000 = milivolts
+    lcd.print(F("mV "));
+    lcd.print(pontosGravados());    // quantos tampões já foram gravados (0 a 3)
+    lcd.print(F("  "));             // apaga restos de um texto mais comprido
   }
 }
 

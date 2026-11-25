@@ -244,15 +244,18 @@ para descarte. Os valores dos tampões valem para cerca de 25 graus Celsius.
  6. Use UP/DOWN até a tela mostrar "CAL tampao 6.86".
  7. Mexa de leve e espere o LED amarelo ficar aceso fixo, o que indica que a
     leitura estabilizou. Pode levar 1 ou 2 minutos. Se o amarelo nunca firmar,
-    confira o pH na linha de baixo: ele deve estar mudando muito pouco. Esse
-    pH usa a calibração anterior, então antes de calibrar ele pode estar longe
-    do valor do tampão. A tensão em mV continua no modo mV, fora da calibração.
+    confira a linha de baixo: ela mostra o pH, a tensão em mV e quantos
+    pontos já foram gravados (exemplo: "4.07pH 3939mV 0"). Os números devem
+    estar mudando muito pouco. O pH usa a calibração anterior, então antes de
+    calibrar ele pode estar longe do valor do tampão. O mV não depende da
+    calibração: é o sinal direto da sonda, bom para anotar na planilha.
  8. Aperte SELECT. Aparece "Ponto gravado!", e a tela passa a mostrar um
-    asterisco ao lado do tampão e "pts:1".
+    asterisco ao lado do tampão e o último número da linha de baixo vira 1.
  9. Lave a sonda com água destilada novamente. Isso evita que um tampão
     contamine o outro.
 10. Repita os passos 5 a 9 com o tampão 4,01.
-11. Repita os passos 5 a 9 com o tampão 9,18. A tela deve mostrar "pts:3".
+11. Repita os passos 5 a 9 com o tampão 9,18. O último número da linha de baixo deve
+    ser 3.
 12. Aperte LEFT para sair. Por 3 segundos aparece a saúde da sonda: anotem a
     sensibilidade (Sens) e a linearidade (Linear). Depois, lave a sonda e
     confira: num tampão, o pH mostrado deve ficar próximo do valor escrito na
