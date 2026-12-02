@@ -48,7 +48,8 @@ Pino do Mega   Cor            Função
 22             Azul           Sistema ligado (aceso fixo)
 23             Amarelo        Pisca 80 ms a cada leitura; aceso fixo se estável
 26             Vermelho       Pisca a cada 250 ms com pH fora de 6,0 a 8,0
-27             Transparente   Aceso no modo calibração
+27             Transparente   Aceso no modo calibração; pisca devagar
+                              quando é hora de calibrar (4 h de uso)
 
 Caminho de cada LED:
 pino do Mega -> resistor de 220 ohm -> perna LONGA do LED (+)
@@ -67,6 +68,13 @@ O pino A8 fica fora da área coberta pelo shield.
 Confira os nomes impressos na sua placa antes de ligar.
 
 
-5. O QUE NÃO USAR
+5. ALIMENTAÇÃO
+-------------
+Calibre e meça SEMPRE com a mesma fonte ligada no USB do Mega (o power bank).
+Trocar o notebook pelo power bank mudou a leitura em até 0,9 pH, porque a
+referência de 5 V do Arduino e o ruído mudam de uma fonte para outra.
+
+
+6. O QUE NÃO USAR
 -----------------
 Este projeto não usa Arduino Uno, comunicação I2C, display OLED nem buzzer.

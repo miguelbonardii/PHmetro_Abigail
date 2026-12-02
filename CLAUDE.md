@@ -27,21 +27,28 @@ Se mudar o código, os pinos ou o funcionamento, atualize também `EXPLICACAO.tx
 - **Módulo de pH PH-4502C**:
   - Po -> A8 (sinal do pH), V+ -> 5V, G -> GND. O pino To (temperatura da placa) **não é usado**: o fio To -> A9 saiu e o código não lê o A9.
 - **Sonda**: agora é uma **sonda de pH universal com conector BNC (azul)**, **sem sensor de temperatura**. Ela substituiu a E-201-C, que estava em curto.
-  - Com a sonda nova, é preciso **apagar a calibração antiga** (SELECT e depois RIGHT) e **recalibrar** com os tampões 4,01 / 6,86 / 9,18. A calibração guardada na EEPROM foi feita com a sonda antiga e não vale para a nova.
+  - Com a sonda nova, é preciso **apagar a calibração antiga** (SELECT e depois RIGHT) e **recalibrar** com os tampões 4,01 / 6,86 / 9,21. A calibração guardada na EEPROM foi feita com a sonda antiga e não vale para a nova.
   - Quanto maior o pH, menor a tensão (padrão aproximado: pH 7 perto de 2,5 V, cerca de -0,18 V por ponto de pH).
 - **4 LEDs**, cada um com resistor de 220 ohm:
   - Pino 22, azul: sistema ligado (aceso fixo).
   - Pino 23, amarelo: pisca 80 ms a cada leitura enquanto varia; aceso fixo quando a leitura está estável (últimas 10 leituras, ou 5 s, variando até 10 mV, cerca de 0,05 pH).
   - Pino 26, vermelho: pisca a cada 250 ms com o pH fora da faixa de 6,0 a 8,0 (desligado durante a calibração).
-  - Pino 27, transparente: aceso no modo calibração.
+  - Pino 27, transparente: aceso fixo no modo calibração. Fora dela, **pisca devagar** (1 s aceso, 1 s apagado) quando é **hora de calibrar** (mais de `HORAS_PARA_CALIBRAR` = 4 h de uso).
 - **Não temos** buzzer nem display OLED.
 
 ## Funcionamento
 - Modos de leitura: só **pH** e **mV**. UP e DOWN alternam entre os dois. Não há modo de temperatura.
-- SELECT entra na calibração. Nela: UP/DOWN escolhe o tampão (4,01 / 6,86 / 9,18), SELECT grava o ponto, RIGHT apaga a calibração e LEFT sai.
+- SELECT entra na calibração. Nela: UP/DOWN escolhe o tampão (4,01 / 6,86 / 9,21), SELECT grava o ponto, RIGHT apaga a calibração e LEFT sai.
 - Com 1 ponto, ajusta só o intercepto. Com 2 ou 3, calcula a reta por mínimos quadrados e recusa inclinações fora de -2 a -20 pH/V.
 - Ao sair da calibração (LEFT) com 2 ou 3 pontos, o LCD mostra por 3 s a **saúde da sonda**: sensibilidade em mV/pH e, com 3 tampões, a linearidade (R² em %). Com 2 pontos, aparece "Linear: use 3".
 - A calibração fica na EEPROM, com um número de assinatura para detectar a primeira execução.
+- O **tempo de uso** também fica na EEPROM, no endereço 64 (separado da calibração), com assinatura própria. É somado e gravado a cada 10 minutos ligado. Só zera ao sair da calibração (LEFT) com 2 ou 3 tampões gravados.
+
+## Cuidados na medida (aprendidos na prática)
+- O tampão **9,18 foi substituído por um 9,21**.
+- Calibrar e medir **SEMPRE na mesma fonte (power bank)**. Trocar o notebook pelo power bank mudou a leitura em até 0,9 pH.
+- Na calibração, usar **porção nova de tampão** e esperar o **LED amarelo fixo** antes de gravar cada ponto.
+- Calibração de 27/11/2026 (22 °C, power bank): 4,01 = 4050 mV; 6,86 = 3748 mV; 9,21 = 3487 mV (Sens 108 mV/pH, Linear 99,98%).
 - Lê a cada 500 ms, com média de 20 leituras espalhadas por ~17 ms (uma onda da rede de 60 Hz), para cancelar o ruído da tomada. Usa `millis()` em vez de `delay()` no programa principal, para não travar o programa (e explique por quê). Botões com detecção de clique e debounce simples.
 
 ## Ferramentas

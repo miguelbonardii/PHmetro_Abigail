@@ -65,6 +65,19 @@ STRUCT DA CALIBRAÇÃO
     sobe. Depois vêm as variáveis de estado, que guardam o modo atual, o
     tampão escolhido, as últimas leituras e os cronômetros.
 
+TEMPO DE USO (HORA DE CALIBRAR)
+    Com o uso, a sonda envelhece e a calibração vai ficando errada aos poucos.
+    Por isso o programa conta o tempo de uso: a cada 10 minutos ligado,
+    contarTempoUso() soma 10 minutos e grava na EEPROM. horaDeCalibrar() diz
+    se já passou de HORAS_PARA_CALIBRAR (4 horas). Se passou, o LED
+    transparente pisca devagar. zerarTempoUso() volta o contador a zero, e só é chamada
+    ao sair da calibração (LEFT) com 2 ou 3 tampões gravados.
+
+    O tempo fica no endereço 64 da EEPROM, longe da calibração (que usa os
+    primeiros 25 bytes), e tem a sua própria assinatura (0x5A3C). Gravamos a
+    cada 10 minutos, e não a cada segundo, para não gastar a EEPROM. Se o
+    Arduino for desligado no meio, perde no máximo 10 minutos de contagem.
+
 LEITURAS
     lerTensao() faz a média de 20 leituras e converte para volts. As 20
     leituras ficam espalhadas por cerca de 17 ms, que é o tempo de uma onda
@@ -100,16 +113,26 @@ LEDS
     sequenciaInicial() acende os LEDs em ordem ao ligar. atualizarLeds() decide
     o estado de cada um usando millis(). O LED amarelo pisca a cada leitura
     enquanto o valor ainda varia e fica aceso fixo quando a leitura está
-    estável. O LED vermelho não pisca durante a
-    calibração, porque os tampões 4,01 e 9,18 estão fora da faixa de propósito
-    e o alerta não significaria nada.
+    estável. Cada um dos outros dois LEDs cuida de um assunto:
+    - Vermelho (alerta de pH): pisca com o pH fora da faixa. Não pisca
+      durante a calibração, porque os tampões 4,01 e 9,21 estão fora da
+      faixa de propósito e o alerta não significaria nada.
+    - Transparente (calibração): aceso fixo na calibração. Fora dela, pisca
+      devagar (1 s aceso, 1 s apagado) quando é hora de calibrar (veja
+      "TEMPO DE USO"). O pisca lento usa a conta (agora / 1000) % 2, que
+      alterna entre 0 e 1 a cada segundo.
 
 TELA
     desenharTela() escreve as informações do modo atual. São dois modos de
     leitura: pH (com o aviso de faixa normal, ácido ou básico) e mV (o sinal
     da sonda em milivolts), além da tela da calibração. Os textos não têm
     acento porque o LCD não tem essas letras. mostrarAviso() coloca uma mensagem
-    na tela por 1 segundo sem travar o programa. Durante a mensagem, os cliques
+    na tela por 1 segundo sem travar o programa. Para saber se o tempo da
+    mensagem acabou, o loop() usa millis() na hora, e não o "agora" anotado
+    no começo da volta: a mensagem pode ter sido criada depois desse "agora",
+    e a conta sem sinal (unsigned long) daria a volta e apagaria a mensagem
+    na mesma hora. Era um erro antigo, que fazia a saúde da sonda sumir
+    rápido demais. Durante a mensagem, os cliques
     são ignorados, para ninguém gravar um tampão sem estar vendo qual é.
 
 AÇÕES DOS BOTÕES
@@ -120,12 +143,13 @@ AÇÕES DOS BOTÕES
 SETUP
     Roda uma vez, ao ligar. Configura os pinos, inicia o LCD, faz a sequência
     dos LEDs e busca a calibração na EEPROM. Se a assinatura não bater, é a
-    primeira execução, então grava os valores padrão.
+    primeira execução, então grava os valores padrão. Faz o mesmo com o tempo
+    de uso: se a assinatura dele não bater, começa do zero.
 
 LOOP
-    Roda para sempre, em quatro passos: confere os botões, retira a mensagem
-    se o tempo dela acabou, faz a leitura se já passaram 500 ms e atualiza os
-    LEDs.
+    Roda para sempre, em cinco passos: confere os botões, retira a mensagem
+    se o tempo dela acabou, faz a leitura se já passaram 500 ms, soma o tempo
+    de uso a cada 10 minutos e atualiza os LEDs.
 
 
 PARTE 3 - CONCEITOS USADOS
@@ -159,8 +183,8 @@ SAÚDE DA SONDA: SENSIBILIDADE E LINEARIDADE
     no Arduino o valor típico fica perto de 180 mV/pH. Anotem o valor da
     primeira calibração: se ele cair bastante com o tempo, a sonda está
     envelhecendo ou suja.
-        Exemplo: 3000 mV no tampão 4,01 e 2100 mV no 9,18.
-        (3000 - 2100) / (9,18 - 4,01) = 900 / 5,17 = cerca de 174 mV/pH.
+        Exemplo: 3000 mV no tampão 4,01 e 2100 mV no 9,21.
+        (3000 - 2100) / (9,21 - 4,01) = 900 / 5,20 = cerca de 173 mV/pH.
 
     Linear (linearidade, o R² em %): o quanto os 3 pontos ficam em cima de uma
     reta. Acima de 99% é ótimo. Bem abaixo disso, algum ponto saiu errado
@@ -193,8 +217,9 @@ STRUCT
 
 EEPROM
     Memória que não apaga ao desligar. Por isso não é preciso calibrar sempre
-    que liga a placa. Ela aguenta cerca de 100 mil gravações em cada posição;
-    como só gravamos ao calibrar, isso não é problema. O número de assinatura
+    que liga a placa. Ela aguenta cerca de 100 mil gravações em cada posição.
+    A calibração só é gravada ao calibrar, e o tempo de uso a cada 10
+    minutos: 100 mil gravações x 10 minutos dá quase 2 anos ligado sem parar. O número de assinatura
     (0xA5C3) resolve a primeira execução: numa EEPROM que nunca foi usada por
     este programa, esse número não estará lá, então o programa sabe que precisa
     usar os valores padrão.
@@ -230,8 +255,19 @@ produz uma tensão que depende da acidez da solução, e os tampões são soluç
 com pH conhecido e estável. Medindo a tensão em cada tampão, o Arduino descobre
 qual tensão corresponde a qual pH na SUA sonda.
 
-Materiais: tampões 4,01, 6,86 e 9,18; água destilada; papel macio; um béquer
-para descarte. Os valores dos tampões valem para cerca de 25 graus Celsius.
+Materiais: tampões 4,01, 6,86 e 9,21 (o 9,21 substituiu o 9,18); água
+destilada; papel macio; um béquer para descarte. Os valores dos tampões valem
+para cerca de 25 graus Celsius.
+
+Regras importantes:
+    - Calibre e meça SEMPRE com a mesma fonte (o power bank). Trocar o
+      notebook pelo power bank mudou a leitura em até 0,9 pH.
+    - Use uma porção NOVA de cada tampão, num copinho, e nunca devolva ao
+      frasco.
+    - Só grave cada ponto com o LED amarelo aceso fixo.
+
+Quando calibrar: sempre que o LED transparente estiver piscando devagar
+(passaram 4 horas de uso desde a última calibração).
 
  1. Ligue o sistema e espere alguns minutos para o módulo estabilizar.
  2. Se quiser recomeçar do zero (recomendado se a sonda não é calibrada há muito
@@ -254,10 +290,12 @@ para descarte. Os valores dos tampões valem para cerca de 25 graus Celsius.
  9. Lave a sonda com água destilada novamente. Isso evita que um tampão
     contamine o outro.
 10. Repita os passos 5 a 9 com o tampão 4,01.
-11. Repita os passos 5 a 9 com o tampão 9,18. O último número da linha de baixo deve
+11. Repita os passos 5 a 9 com o tampão 9,21. O último número da linha de baixo deve
     ser 3.
 12. Aperte LEFT para sair. Por 3 segundos aparece a saúde da sonda: anotem a
-    sensibilidade (Sens) e a linearidade (Linear). Depois, lave a sonda e
+    sensibilidade (Sens) e a linearidade (Linear). Com 2 ou 3 tampões
+    gravados, o contador de tempo de uso zera e o LED transparente para de
+    piscar. Depois, lave a sonda e
     confira: num tampão, o pH mostrado deve ficar próximo do valor escrito na
     embalagem.
 13. Ao terminar, lave a sonda e guarde-a com a ponta na solução de KCl 3 mol/L,
@@ -308,6 +346,16 @@ LED vermelho piscando sem motivo
     Com a sonda no ar ou sem calibrar, o pH pode sair da faixa. Isso é esperado.
     Confira a medida numa solução conhecida.
 
+LED transparente piscando devagar (fora da calibração)
+    Não é defeito: passaram 4 horas de uso desde a última calibração. Calibre
+    com 2 ou 3 tampões e saia com LEFT; o LED para de piscar. Só apagar a calibração
+    (RIGHT) ou sair com 1 tampão não zera o aviso.
+
+pH mudou muito sem motivo
+    Confira se a fonte é a mesma da calibração (o power bank). Calibrar no
+    notebook e medir no power bank, ou o contrário, já deu até 0,9 pH de
+    diferença.
+
 Erro ao carregar o programa
     Confira se a placa escolhida é "Arduino Mega or Mega 2560" e se a porta
     está certa. Feche o Monitor Serial, se estiver aberto, e tente de novo.
@@ -357,8 +405,8 @@ TESTE 3 - A SONDA NOS TAMPÕES
     2500 mV, o esperado é aproximadamente:
         tampão 4,01: perto de 3000 mV
         tampão 6,86: perto de 2500 mV
-        tampão 9,18: perto de 2100 mV
-    O importante é a tensão cair bastante do 4,01 para o 9,18: várias centenas
+        tampão 9,21: perto de 2100 mV
+    O importante é a tensão cair bastante do 4,01 para o 9,21: várias centenas
     de mV. Se os três tampões derem quase o mesmo valor, a sonda não está
     respondendo: está seca (hidrate em KCl 3 mol/L de um dia para o outro) ou
     com defeito (veja o Teste 2).

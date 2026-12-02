@@ -4,15 +4,17 @@
 //  O QUE ESTE CÓDIGO FAZ:
 //  - Lê a sonda de pH (pino A8).
 //  - Mostra tudo no LCD 16x2, em 2 modos de leitura: pH e mV.
-//  - Tem um modo de CALIBRAÇÃO com os tampões 4,01 / 6,86 / 9,18.
+//  - Tem um modo de CALIBRAÇÃO com os tampões 4,01 / 6,86 / 9,21.
 //  - Guarda a calibração na memória EEPROM, que NÃO apaga ao desligar.
 //  - Controla os 4 LEDs (azul, amarelo, vermelho e transparente).
+//  - Conta o tempo de uso e, depois de 4 horas, faz o LED transparente piscar devagar
+//    avisando que é hora de calibrar de novo.
 //
 //  BOTÕES DO SHIELD:
 //    UP / DOWN -> alterna o modo de leitura entre pH e mV
 //    SELECT    -> entra na calibração
 //    Na calibração:
-//      UP / DOWN -> escolhe o tampão (4,01 / 6,86 / 9,18)
+//      UP / DOWN -> escolhe o tampão (4,01 / 6,86 / 9,21)
 //      SELECT    -> grava o ponto do tampão escolhido
 //      RIGHT     -> apaga a calibração (volta aos valores padrão)
 //      LEFT      -> sai da calibração
@@ -52,7 +54,8 @@ const uint8_t PIN_PH     = A8;  // sinal da sonda (pino Po do módulo)
 const uint8_t LED_LIGADO  = 22;  // Azul: aceso fixo, sistema ligado
 const uint8_t LED_LEITURA = 23;  // Amarelo: pisca a cada leitura; fixo se estável
 const uint8_t LED_ALERTA  = 26;  // Vermelho: pisca com o pH fora da faixa
-const uint8_t LED_CALIB   = 27;  // Transparente: aceso na calibração
+const uint8_t LED_CALIB   = 27;  // Transparente: aceso na calibração;
+                                 // pisca devagar quando é hora de calibrar
 
 // ATENÇÃO: o pino 10 controla a luz de fundo do LCD.
 // Este código NÃO mexe nele de propósito: em alguns shields,
@@ -67,7 +70,7 @@ const float PH_MAX = 8.0;
 
 // Valores dos tampões (soluções com pH conhecido, usadas como "régua").
 // Esses valores valem para cerca de 25 graus Celsius.
-const float TAMPOES[3] = {4.01, 6.86, 9.18};
+const float TAMPOES[3] = {4.01, 6.86, 9.21};
 
 // Quantas leituras entram em cada média.
 const uint8_t NUM_AMOSTRAS = 20;
@@ -81,6 +84,7 @@ const unsigned int PAUSA_AMOSTRAS_US = 720;
 // Tempos, em milissegundos (1000 ms = 1 segundo).
 const unsigned long INTERVALO_LEITURA = 500;   // mede 2 vezes por segundo
 const unsigned long INTERVALO_PISCA   = 250;   // velocidade do pisca vermelho
+const unsigned long PISCA_CALIBRAR    = 1000;  // pisca lento do transparente: 1 s aceso, 1 s apagado
 const unsigned long PULSO_LEITURA     = 80;    // tempo aceso do amarelo
 const unsigned long TEMPO_DEBOUNCE    = 30;    // botão precisa ficar firme por 30 ms
 const unsigned long TEMPO_AVISO       = 1000;  // tempo de uma mensagem na tela
@@ -128,6 +132,36 @@ struct Calibracao {
 const uint16_t MARCA_VALIDA = 0xA5C3;
 
 Calibracao cal;  // a calibração em uso neste momento
+
+
+// ======================= TEMPO DE USO (HORA DE CALIBRAR) =======================
+// Química: com o uso, a ponta de vidro da sonda envelhece, suja e a junção
+// de referência muda um pouco. A reta da calibração vai ficando errada aos
+// poucos, sem ninguém perceber. Por isso contamos o tempo de uso e, passado
+// HORAS_PARA_CALIBRAR, o LED transparente pisca devagar pedindo nova calibração.
+
+const unsigned long HORAS_PARA_CALIBRAR = 4;
+
+// O tempo é gravado na EEPROM a cada 10 minutos. Cada byte da EEPROM aguenta
+// cerca de 100 mil gravações; gravando toda hora (a cada leitura) ela se
+// gastaria rápido. A cada 10 min, as 100 mil gravações duram anos.
+// Se desligar no meio, perde só os minutos desde a última gravação (até 10).
+const unsigned long INTERVALO_GRAVA_USO = 600000UL;  // 10 min = 600.000 ms
+const unsigned long MINUTOS_POR_GRAVACAO = 10;
+
+// A calibração ocupa os primeiros 25 bytes da EEPROM (a partir do 0).
+// O tempo de uso fica longe, no endereço 64, para um nunca escrever no outro.
+const int ENDERECO_USO = 64;
+
+// Pacote gravado na EEPROM: assinatura própria + minutos de uso.
+struct TempoUso {
+  uint16_t marca;    // assinatura, igual à da calibração, mas com outro número
+  uint32_t minutos;  // minutos de uso desde a última calibração (uint32_t vai até 4 bilhões)
+};
+const uint16_t MARCA_USO = 0x5A3C;  // número fixo qualquer, diferente do da calibração
+
+TempoUso uso;                         // o tempo de uso em memória
+unsigned long ultimaGravacaoUso = 0;  // quando (em millis) os últimos 10 min foram somados
 
 
 // ======================= ESTADO DO PROGRAMA =======================
@@ -416,6 +450,37 @@ void gravarPonto() {
 
 
 // =====================================================================
+// TEMPO DE USO
+// =====================================================================
+
+// Diz se já passou do tempo de calibrar de novo.
+// Não recebe nada. Devolve: true se passou de HORAS_PARA_CALIBRAR.
+bool horaDeCalibrar() {
+  return uso.minutos >= HORAS_PARA_CALIBRAR * 60;  // horas x 60 = minutos
+}
+
+// Soma 10 minutos ao tempo de uso a cada 10 minutos ligado e grava na EEPROM.
+// Recebe: o tempo atual. Não devolve nada.
+void contarTempoUso(unsigned long agora) {
+  if (agora - ultimaGravacaoUso >= INTERVALO_GRAVA_USO) {
+    // "+=" em vez de "= agora": assim o atraso de uma volta do loop
+    // não se acumula, e cada passo é exatamente de 10 minutos.
+    ultimaGravacaoUso += INTERVALO_GRAVA_USO;
+    uso.minutos += MINUTOS_POR_GRAVACAO;
+    EEPROM.put(ENDERECO_USO, uso);
+  }
+}
+
+// Zera o tempo de uso (chamada quando uma calibração nova termina).
+// Não recebe nem devolve nada.
+void zerarTempoUso() {
+  uso.minutos = 0;
+  ultimaGravacaoUso = millis();  // os próximos 10 min contam a partir de agora
+  EEPROM.put(ENDERECO_USO, uso);
+}
+
+
+// =====================================================================
 // LEDs
 // =====================================================================
 
@@ -454,15 +519,22 @@ void atualizarLeds(unsigned long agora) {
     digitalWrite(LED_LEITURA, LOW);
   }
 
-  // Transparente: aceso enquanto estiver na calibração.
+  // Transparente: cuida de tudo que é da calibração.
+  // - Na calibração: aceso fixo.
+  // - Fora dela, se já é hora de calibrar: pisca devagar (1 s aceso, 1 s apagado).
+  //   "agora / PISCA_CALIBRAR" conta quantos segundos inteiros se passaram;
+  //   o "% 2" (resto da divisão por 2) alterna 0, 1, 0, 1... a cada segundo.
+  // - Senão: apagado.
   if (modo == MODO_CALIB) {
     digitalWrite(LED_CALIB, HIGH);
+  } else if (horaDeCalibrar()) {
+    digitalWrite(LED_CALIB, (agora / PISCA_CALIBRAR) % 2 == 0 ? HIGH : LOW);
   } else {
     digitalWrite(LED_CALIB, LOW);
   }
 
   // Vermelho: pisca se o pH sair da faixa. Fica desligado na calibração,
-  // porque os tampões 4,01 e 9,18 estão fora da faixa de propósito.
+  // porque os tampões 4,01 e 9,21 estão fora da faixa de propósito.
   bool foraDaFaixa = (ph < PH_MIN || ph > PH_MAX);
   if (foraDaFaixa && modo != MODO_CALIB) {
     if (agora - ultimoPisca >= INTERVALO_PISCA) {
@@ -619,7 +691,10 @@ void tratarBotao(Botao botao) {
     if (botao == ESQUERDA) {
       modo = MODO_PH;
       // Com 2 ou 3 tampões gravados, já dá para avaliar a sonda.
+      // Também é uma calibração completa, então o tempo de uso volta a zero
+      // e o pisca de "hora de calibrar" do LED transparente para.
       if (pontosGravados() >= 2) {
+        zerarTempoUso();
         mostrarSaudeSonda();
       } else {
         mostrarAviso(F("Saindo da"), F("calibracao"));
@@ -660,6 +735,15 @@ void setup() {
     EEPROM.put(0, cal);
   }
 
+  // Busca o tempo de uso, no endereço separado. Mesma ideia da assinatura:
+  // na primeira execução, o contador começa do zero.
+  EEPROM.get(ENDERECO_USO, uso);
+  if (uso.marca != MARCA_USO) {
+    uso.marca = MARCA_USO;
+    uso.minutos = 0;
+    EEPROM.put(ENDERECO_USO, uso);
+  }
+
   lcd.clear();
 }
 
@@ -678,8 +762,13 @@ void loop() {
     tratarBotao(clique);
   }
 
-  // 2. Fim da mensagem: passado 1 segundo, volta à tela normal.
-  if (avisoAtivo && agora - inicioAviso >= duracaoAviso) {
+  // 2. Fim da mensagem: passado o tempo dela, volta à tela normal.
+  // Aqui usamos millis() e não "agora": a mensagem pode ter sido criada
+  // DEPOIS de "agora" ser anotado (no tratarBotao acima). Aí inicioAviso
+  // seria maior que "agora", e a conta "agora - inicioAviso" com unsigned long
+  // (que não tem negativo) daria a volta e viraria um número enorme,
+  // apagando a mensagem na hora.
+  if (avisoAtivo && millis() - inicioAviso >= duracaoAviso) {
     avisoAtivo = false;
     lcd.clear();
     desenharTela();
@@ -698,6 +787,9 @@ void loop() {
     }
   }
 
-  // 4. LEDs: atualizados em toda volta, para o pisca ficar certinho.
+  // 4. Tempo de uso: soma e grava a cada 10 minutos.
+  contarTempoUso(agora);
+
+  // 5. LEDs: atualizados em toda volta, para o pisca ficar certinho.
   atualizarLeds(agora);
 }
