@@ -9,8 +9,8 @@ A IDE do Arduino exige que cada arquivo .ino fique numa pasta com o mesmo
 nome. Por isso cada programa tem a sua própria pasta.
 
 teste_leds/teste_leds.ino
-    Acende os 4 LEDs um por vez e depois pisca em pares. O LCD mostra qual
-    LED deveria acender.
+    Acende os 3 LEDs um por vez e depois pisca os 3 juntos. O LCD mostra
+    qual LED deveria acender.
 
 teste_botoes/teste_botoes.ino
     Mostra no LCD o valor lido no A0 e o nome do botão apertado.
@@ -70,7 +70,7 @@ TEMPO DE USO (HORA DE CALIBRAR)
     Por isso o programa conta o tempo de uso: a cada 10 minutos ligado,
     contarTempoUso() soma 10 minutos e grava na EEPROM. horaDeCalibrar() diz
     se já passou de HORAS_PARA_CALIBRAR (4 horas). Se passou, o LED
-    transparente pisca devagar. zerarTempoUso() volta o contador a zero, e só é chamada
+    vermelho fica aceso fixo. zerarTempoUso() volta o contador a zero, e só é chamada
     ao sair da calibração (LEFT) com 2 ou 3 tampões gravados.
 
     O tempo fica no endereço 64 da EEPROM, longe da calibração (que usa os
@@ -113,14 +113,16 @@ LEDS
     sequenciaInicial() acende os LEDs em ordem ao ligar. atualizarLeds() decide
     o estado de cada um usando millis(). O LED amarelo pisca a cada leitura
     enquanto o valor ainda varia e fica aceso fixo quando a leitura está
-    estável. Cada um dos outros dois LEDs cuida de um assunto:
-    - Vermelho (alerta de pH): pisca com o pH fora da faixa. Não pisca
-      durante a calibração, porque os tampões 4,01 e 9,21 estão fora da
-      faixa de propósito e o alerta não significaria nada.
-    - Transparente (calibração): aceso fixo na calibração. Fora dela, pisca
-      devagar (1 s aceso, 1 s apagado) quando é hora de calibrar (veja
-      "TEMPO DE USO"). O pisca lento usa a conta (agora / 1000) % 2, que
-      alterna entre 0 e 1 a cada segundo.
+    estável. O LED vermelho tem dois avisos, com uma ordem de prioridade:
+    1. pH fora da faixa: pisca. Esse pisca não acontece durante a
+       calibração, porque os tampões 4,01 e 9,21 estão fora da faixa de
+       propósito e o alerta não significaria nada.
+    2. Hora de calibrar: aceso fixo (veja "TEMPO DE USO").
+    Se os dois valerem ao mesmo tempo, o pisca ganha.
+
+    Antes havia um quarto LED, o transparente (pino 27), aceso na
+    calibração. Ele foi retirado porque repetia o que o LCD já mostra
+    ("CAL tampao ..."). O pino 27 ficou livre.
 
 TELA
     desenharTela() escreve as informações do modo atual. São dois modos de
@@ -266,14 +268,14 @@ Regras importantes:
       frasco.
     - Só grave cada ponto com o LED amarelo aceso fixo.
 
-Quando calibrar: sempre que o LED transparente estiver piscando devagar
-(passaram 4 horas de uso desde a última calibração).
+Quando calibrar: sempre que o LED vermelho estiver aceso fixo (passaram 4
+horas de uso desde a última calibração).
 
  1. Ligue o sistema e espere alguns minutos para o módulo estabilizar.
  2. Se quiser recomeçar do zero (recomendado se a sonda não é calibrada há muito
     tempo): aperte SELECT e depois RIGHT, para apagar os pontos antigos.
- 3. Se ainda não entrou, aperte SELECT para entrar na calibração. O LED
-    transparente acende.
+ 3. Se ainda não entrou, aperte SELECT para entrar na calibração. A linha de
+    cima do LCD passa a mostrar "CAL tampao".
  4. Lave a sonda com água destilada e encoste o papel de leve para tirar o
     excesso de água. Não esfregue: o bulbo de vidro é frágil.
  5. Mergulhe a sonda no tampão 6,86, sem bater no fundo.
@@ -294,8 +296,7 @@ Quando calibrar: sempre que o LED transparente estiver piscando devagar
     ser 3.
 12. Aperte LEFT para sair. Por 3 segundos aparece a saúde da sonda: anotem a
     sensibilidade (Sens) e a linearidade (Linear). Com 2 ou 3 tampões
-    gravados, o contador de tempo de uso zera e o LED transparente para de
-    piscar. Depois, lave a sonda e
+    gravados, o contador de tempo de uso zera e o LED vermelho fixo apaga. Depois, lave a sonda e
     confira: num tampão, o pH mostrado deve ficar próximo do valor escrito na
     embalagem.
 13. Ao terminar, lave a sonda e guarde-a com a ponta na solução de KCl 3 mol/L,
@@ -346,9 +347,9 @@ LED vermelho piscando sem motivo
     Com a sonda no ar ou sem calibrar, o pH pode sair da faixa. Isso é esperado.
     Confira a medida numa solução conhecida.
 
-LED transparente piscando devagar (fora da calibração)
+LED vermelho aceso fixo
     Não é defeito: passaram 4 horas de uso desde a última calibração. Calibre
-    com 2 ou 3 tampões e saia com LEFT; o LED para de piscar. Só apagar a calibração
+    com 2 ou 3 tampões e saia com LEFT; o LED apaga. Só apagar a calibração
     (RIGHT) ou sair com 1 tampão não zera o aviso.
 
 pH mudou muito sem motivo

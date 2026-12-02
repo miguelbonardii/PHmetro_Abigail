@@ -47,12 +47,15 @@ metal) do módulo. Ela não tem sensor de temperatura.
 Pino do Mega   Cor            Função
 22             Azul           Sistema ligado (aceso fixo)
 23             Amarelo        Pisca 80 ms a cada leitura; aceso fixo se estável
-26             Vermelho       Pisca a cada 250 ms com pH fora de 6,0 a 8,0
-27             Transparente   Aceso no modo calibração; pisca devagar
-                              quando é hora de calibrar (4 h de uso)
+26             Vermelho       Pisca a cada 250 ms com pH fora de 6,0 a 8,0;
+                              aceso fixo quando é hora de calibrar (4 h de uso)
+27             nada           O LED transparente foi retirado (o LCD já mostra
+                              "CAL" na calibração). Pode tirar o jumper, o
+                              resistor e o LED dessa linha da protoboard.
 
 Caminho de cada LED:
-pino do Mega -> resistor de 220 ohm -> perna LONGA do LED (+)
+pino do Mega -> resistor de 220 ohm (vermelho-vermelho-marrom)
+             -> perna LONGA do LED (+)
 perna CURTA do LED (-) -> trilho de GND da protoboard
 
 O trilho de GND da protoboard precisa de um fio até um pino GND do Mega.

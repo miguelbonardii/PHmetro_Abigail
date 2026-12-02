@@ -6,8 +6,8 @@
 //  - Mostra tudo no LCD 16x2, em 2 modos de leitura: pH e mV.
 //  - Tem um modo de CALIBRAÇÃO com os tampões 4,01 / 6,86 / 9,21.
 //  - Guarda a calibração na memória EEPROM, que NÃO apaga ao desligar.
-//  - Controla os 4 LEDs (azul, amarelo, vermelho e transparente).
-//  - Conta o tempo de uso e, depois de 4 horas, faz o LED transparente piscar devagar
+//  - Controla os 3 LEDs (azul, amarelo e vermelho).
+//  - Conta o tempo de uso e, depois de 4 horas, acende o LED vermelho fixo
 //    avisando que é hora de calibrar de novo.
 //
 //  BOTÕES DO SHIELD:
@@ -24,8 +24,7 @@
 //    Módulo PH-4502C:  Po -> A8 | V+ -> 5V | G -> GND  (o pino To não é usado)
 //    Sonda: sonda de pH universal com conector BNC (azul), sem sensor de
 //    temperatura, rosqueada no BNC do módulo.
-//    LEDs (com resistor de 220 ohm): 22 azul, 23 amarelo,
-//                                    26 vermelho, 27 transparente
+//    LEDs (com resistor de 220 ohm): 22 azul, 23 amarelo, 26 vermelho
 //
 //  NÃO PRECISA INSTALAR NADA DE FORA: LiquidCrystal e EEPROM já vêm
 //  junto com a IDE do Arduino.
@@ -53,9 +52,9 @@ const uint8_t PIN_PH     = A8;  // sinal da sonda (pino Po do módulo)
 
 const uint8_t LED_LIGADO  = 22;  // Azul: aceso fixo, sistema ligado
 const uint8_t LED_LEITURA = 23;  // Amarelo: pisca a cada leitura; fixo se estável
-const uint8_t LED_ALERTA  = 26;  // Vermelho: pisca com o pH fora da faixa
-const uint8_t LED_CALIB   = 27;  // Transparente: aceso na calibração;
-                                 // pisca devagar quando é hora de calibrar
+const uint8_t LED_ALERTA  = 26;  // Vermelho: pisca com o pH fora da faixa;
+                                 // fixo quando é hora de calibrar
+// O pino 27 (LED transparente) não é mais usado: o LCD já mostra "CAL" na calibração.
 
 // ATENÇÃO: o pino 10 controla a luz de fundo do LCD.
 // Este código NÃO mexe nele de propósito: em alguns shields,
@@ -84,7 +83,6 @@ const unsigned int PAUSA_AMOSTRAS_US = 720;
 // Tempos, em milissegundos (1000 ms = 1 segundo).
 const unsigned long INTERVALO_LEITURA = 500;   // mede 2 vezes por segundo
 const unsigned long INTERVALO_PISCA   = 250;   // velocidade do pisca vermelho
-const unsigned long PISCA_CALIBRAR    = 1000;  // pisca lento do transparente: 1 s aceso, 1 s apagado
 const unsigned long PULSO_LEITURA     = 80;    // tempo aceso do amarelo
 const unsigned long TEMPO_DEBOUNCE    = 30;    // botão precisa ficar firme por 30 ms
 const unsigned long TEMPO_AVISO       = 1000;  // tempo de uma mensagem na tela
@@ -138,7 +136,7 @@ Calibracao cal;  // a calibração em uso neste momento
 // Química: com o uso, a ponta de vidro da sonda envelhece, suja e a junção
 // de referência muda um pouco. A reta da calibração vai ficando errada aos
 // poucos, sem ninguém perceber. Por isso contamos o tempo de uso e, passado
-// HORAS_PARA_CALIBRAR, o LED transparente pisca devagar pedindo nova calibração.
+// HORAS_PARA_CALIBRAR, o LED vermelho acende fixo pedindo nova calibração.
 
 const unsigned long HORAS_PARA_CALIBRAR = 4;
 
@@ -488,14 +486,14 @@ void zerarTempoUso() {
 // Aqui o delay() não atrapalha: o programa ainda nem começou a medir.
 // Não recebe nem devolve nada.
 void sequenciaInicial() {
-  const uint8_t leds[4] = {LED_LIGADO, LED_LEITURA, LED_ALERTA, LED_CALIB};
+  const uint8_t leds[3] = {LED_LIGADO, LED_LEITURA, LED_ALERTA};
 
-  for (uint8_t i = 0; i < 4; i++) {
+  for (uint8_t i = 0; i < 3; i++) {
     digitalWrite(leds[i], HIGH);
     delay(200);
   }
   delay(300);
-  for (uint8_t i = 0; i < 4; i++) {
+  for (uint8_t i = 0; i < 3; i++) {
     digitalWrite(leds[i], LOW);
   }
 }
@@ -519,32 +517,22 @@ void atualizarLeds(unsigned long agora) {
     digitalWrite(LED_LEITURA, LOW);
   }
 
-  // Transparente: cuida de tudo que é da calibração.
-  // - Na calibração: aceso fixo.
-  // - Fora dela, se já é hora de calibrar: pisca devagar (1 s aceso, 1 s apagado).
-  //   "agora / PISCA_CALIBRAR" conta quantos segundos inteiros se passaram;
-  //   o "% 2" (resto da divisão por 2) alterna 0, 1, 0, 1... a cada segundo.
-  // - Senão: apagado.
-  if (modo == MODO_CALIB) {
-    digitalWrite(LED_CALIB, HIGH);
-  } else if (horaDeCalibrar()) {
-    digitalWrite(LED_CALIB, (agora / PISCA_CALIBRAR) % 2 == 0 ? HIGH : LOW);
-  } else {
-    digitalWrite(LED_CALIB, LOW);
-  }
-
-  // Vermelho: pisca se o pH sair da faixa. Fica desligado na calibração,
-  // porque os tampões 4,01 e 9,21 estão fora da faixa de propósito.
+  // Vermelho, por ordem de prioridade:
+  // 1. pH fora da faixa: pisca. Não pisca na calibração, porque os
+  //    tampões 4,01 e 9,21 estão fora da faixa de propósito.
+  // 2. Hora de calibrar: aceso fixo (também na calibração, até ela terminar).
+  // 3. Nenhum dos dois: apagado.
   bool foraDaFaixa = (ph < PH_MIN || ph > PH_MAX);
   if (foraDaFaixa && modo != MODO_CALIB) {
     if (agora - ultimoPisca >= INTERVALO_PISCA) {
       ultimoPisca = agora;
       estadoPisca = !estadoPisca;  // "!" inverte: aceso vira apagado e vice-versa
     }
+    digitalWrite(LED_ALERTA, estadoPisca ? HIGH : LOW);
   } else {
     estadoPisca = false;
+    digitalWrite(LED_ALERTA, horaDeCalibrar() ? HIGH : LOW);
   }
-  digitalWrite(LED_ALERTA, estadoPisca ? HIGH : LOW);
 }
 
 
@@ -692,7 +680,7 @@ void tratarBotao(Botao botao) {
       modo = MODO_PH;
       // Com 2 ou 3 tampões gravados, já dá para avaliar a sonda.
       // Também é uma calibração completa, então o tempo de uso volta a zero
-      // e o pisca de "hora de calibrar" do LED transparente para.
+      // e o LED vermelho de "hora de calibrar" apaga.
       if (pontosGravados() >= 2) {
         zerarTempoUso();
         mostrarSaudeSonda();
@@ -718,7 +706,6 @@ void setup() {
   pinMode(LED_LIGADO, OUTPUT);
   pinMode(LED_LEITURA, OUTPUT);
   pinMode(LED_ALERTA, OUTPUT);
-  pinMode(LED_CALIB, OUTPUT);
 
   // Avisa que o LCD tem 16 colunas e 2 linhas, e mostra a abertura.
   lcd.begin(16, 2);

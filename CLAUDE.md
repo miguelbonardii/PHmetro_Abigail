@@ -8,7 +8,7 @@
 ## Pastas
 Os códigos em uso ficam em `pHmetro/`. A IDE do Arduino exige que cada `.ino` fique numa pasta com o mesmo nome.
 - `pHmetro/phmetro_mega_lcd/phmetro_mega_lcd.ino`: código principal.
-- `pHmetro/teste_leds/teste_leds.ino`: teste dos 4 LEDs.
+- `pHmetro/teste_leds/teste_leds.ino`: teste dos 3 LEDs.
 - `pHmetro/teste_botoes/teste_botoes.ino`: mostra no LCD o valor do A0 e o nome do botão.
 - `pHmetro/EXPLICACAO.txt`: explicação de cada parte, em texto simples para iniciantes.
 - `pHmetro/LIGACOES.txt`: tabela de onde vai cada fio.
@@ -29,11 +29,11 @@ Se mudar o código, os pinos ou o funcionamento, atualize também `EXPLICACAO.tx
 - **Sonda**: agora é uma **sonda de pH universal com conector BNC (azul)**, **sem sensor de temperatura**. Ela substituiu a E-201-C, que estava em curto.
   - Com a sonda nova, é preciso **apagar a calibração antiga** (SELECT e depois RIGHT) e **recalibrar** com os tampões 4,01 / 6,86 / 9,21. A calibração guardada na EEPROM foi feita com a sonda antiga e não vale para a nova.
   - Quanto maior o pH, menor a tensão (padrão aproximado: pH 7 perto de 2,5 V, cerca de -0,18 V por ponto de pH).
-- **4 LEDs**, cada um com resistor de 220 ohm:
+- **3 LEDs**, cada um com resistor de 220 ohm:
   - Pino 22, azul: sistema ligado (aceso fixo).
   - Pino 23, amarelo: pisca 80 ms a cada leitura enquanto varia; aceso fixo quando a leitura está estável (últimas 10 leituras, ou 5 s, variando até 10 mV, cerca de 0,05 pH).
-  - Pino 26, vermelho: pisca a cada 250 ms com o pH fora da faixa de 6,0 a 8,0 (desligado durante a calibração).
-  - Pino 27, transparente: aceso fixo no modo calibração. Fora dela, **pisca devagar** (1 s aceso, 1 s apagado) quando é **hora de calibrar** (mais de `HORAS_PARA_CALIBRAR` = 4 h de uso).
+  - Pino 26, vermelho: pisca a cada 250 ms com o pH fora da faixa de 6,0 a 8,0 (o pisca fica desligado durante a calibração). Aceso fixo quando é **hora de calibrar** (mais de `HORAS_PARA_CALIBRAR` = 4 h de uso); o pisca do pH fora da faixa tem prioridade.
+  - O **LED transparente (pino 27) foi retirado**: era redundante, porque o LCD já mostra "CAL" na calibração. O pino 27 ficou livre.
 - **Não temos** buzzer nem display OLED.
 
 ## Funcionamento
